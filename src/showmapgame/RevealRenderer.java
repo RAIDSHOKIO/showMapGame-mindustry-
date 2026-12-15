@@ -25,10 +25,34 @@ import static mindustry.graphics.g3d.PlanetRenderer.*;
  * but the vanilla selection/launch rules are untouched.
  */
 public class RevealRenderer implements PlanetInterfaceRenderer{
+    /** Opacity (0-1) applied to sectors the player has not opened/visited yet. Controlled by the map slider. */
+    public static float unvisitedOpacity = 0.25f;
+
+    private static final Color fillColor = new Color();
     private final PlanetDialog dialog;
 
     public RevealRenderer(PlanetDialog dialog){
         this.dialog = dialog;
+    }
+
+    /** @return whether the player already owns, visited or unlocked this sector. */
+    public boolean isOpened(Sector sec){
+        if(sec.hasBase() || sec.save != null || sec.info.wasCaptured || sec.info.attempts > 0){
+            return true;
+        }
+
+        if(sec.preset != null){
+            if(!sec.preset.requireUnlock || sec.preset.alwaysUnlocked || sec.preset.unlocked()){
+                return true;
+            }
+            return false;
+        }
+
+        return sec.planet.generator != null && sec.planet.generator.allowLanding(sec) && !sec.isShielded();
+    }
+
+    public float visibilityOf(Sector sec){
+        return isOpened(sec) ? 1f : Mathf.clamp(unvisitedOpacity, 0f, 1f);
     }
 
     @Override
@@ -39,9 +63,17 @@ public class RevealRenderer implements PlanetInterfaceRenderer{
             for(Sector sec : planet.sectors){
                 if(sec == dialog.selected) continue;
 
+                float visibility = visibilityOf(sec);
+
+                if(visibility < 0.999f){
+                    //Fade the terrain of unexplored sectors along with their outlines.
+                    dialog.planets.fill(sec, fillColor.set(Color.black).a((1f - visibility) * 0.55f * alpha), -0.001f);
+                }
+                if(visibility <= 0.001f) continue;
+
                 Color color = sectorColor(sec);
                 if(color != null){
-                    Color dest = Tmp.c1.set(color).mul(0.8f).a(alpha);
+                    Color dest = Tmp.c1.set(color).mul(0.8f).a(alpha * visibility);
                     if(!sec.isCaptured() && sec.preset != null && sec.preset.showHidden){
                         dialog.planets.drawSpecialSelection(sec, dest, 0.026f, -0.001f);
                     }else{
@@ -49,7 +81,7 @@ public class RevealRenderer implements PlanetInterfaceRenderer{
                     }
                 }else{
                     //Locked sector: still show its border so the whole map is readable.
-                    dialog.planets.drawSelection(sec, Tmp.c1.set(Color.gray).a(0.45f * alpha), 0.018f, -0.001f);
+                    dialog.planets.drawSelection(sec, Tmp.c1.set(Color.gray).a(0.45f * alpha * visibility), 0.018f, -0.001f);
                 }
             }
         }
@@ -106,10 +138,14 @@ public class RevealRenderer implements PlanetInterfaceRenderer{
         for(Sector sec : planet.sectors){
             if(sec == dialog.hovered) continue;
 
+            float visibility = sec == dialog.selected ? 1f : visibilityOf(sec);
+            if(visibility <= 0.001f) continue;
+
             TextureRegion icon = iconFor(sec);
             if(icon != null){
+                float iconAlpha = alpha * visibility;
                 dialog.planets.drawPlane(sec, () -> {
-                    Draw.color(sec.isAttacked() ? Team.sharded.color : Color.white, alpha);
+                    Draw.color(sec.isAttacked() ? Team.sharded.color : Color.white, iconAlpha);
                     Draw.rect(icon, 0, 0, iw, iw * icon.height / icon.width);
                 });
             }

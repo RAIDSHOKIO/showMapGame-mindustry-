@@ -2,7 +2,7 @@ name: "show-map-game"
 displayName: "Show Map Game"
 author: "RAIDSHOKIO"
 description: "Reveals the whole campaign map for viewing and adds a map preview button to sectors. Playing still requires unlocking sectors normally."
-version: "0.2.0"
+version: "0.4.0"
 minGameVersion: "160"
 main: "showmapgame.ShowMapGameMod"
 java: true

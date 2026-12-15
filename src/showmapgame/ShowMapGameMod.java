@@ -3,11 +3,14 @@ package showmapgame;
 import arc.Core;
 import arc.Events;
 import arc.input.KeyCode;
+import arc.math.Mathf;
 import arc.scene.Element;
 import arc.scene.event.ClickListener;
 import arc.scene.event.ElementGestureListener;
 import arc.scene.event.InputEvent;
 import arc.scene.ui.ImageButton;
+import arc.scene.ui.Label;
+import arc.scene.ui.Slider;
 import arc.scene.ui.layout.Table;
 import arc.util.Align;
 import arc.util.Log;
@@ -36,14 +39,22 @@ public class ShowMapGameMod extends Mod{
     private static Field mainViewField;
     private static Method canSelectMethod;
 
+    private static final String OPACITY_SETTING = "showmapgame.unexploredOpacity";
+
     private static Element attachedMainView;
     private static ImageButton mapButton;
     private static PlanetDialog rendererDialog;
     private static RevealRenderer renderer;
 
+    private static Table opacityPanel;
+    private static Slider opacitySlider;
+    private static Label opacityValue;
+
     @Override
     public void init(){
         if(headless) return;
+
+        RevealRenderer.unvisitedOpacity = Mathf.clamp(Core.settings.getFloat(OPACITY_SETTING, 0.25f), 0f, 1f);
 
         try{
             mainViewField = PlanetDialog.class.getDeclaredField("mainView");
@@ -62,11 +73,48 @@ public class ShowMapGameMod extends Mod{
 
     private static void update(){
         if(ui == null || ui.planet == null) return;
+        if(SectorWorldPreview.isActive()) return;
 
         PlanetDialog dialog = ui.planet;
         ensureRenderer(dialog);
         ensureMainViewListener(dialog);
+        ensureOpacityPanel(dialog);
         ensureMapButton(dialog);
+    }
+
+    private static void ensureOpacityPanel(PlanetDialog dialog){
+        if(dialog.expandTable == null) return;
+
+        if(opacityPanel == null){
+            opacityPanel = new Table(Styles.black6);
+            opacityPanel.margin(8f);
+
+            opacityValue = new Label("", Styles.outlineLabel);
+
+            opacitySlider = new Slider(0f, 1f, 0.05f, false, Styles.defaultSlider);
+            opacitySlider.setValue(RevealRenderer.unvisitedOpacity);
+            opacityValue.setText(Mathf.round(RevealRenderer.unvisitedOpacity * 100f) + "%");
+
+            opacitySlider.moved(value -> {
+                RevealRenderer.unvisitedOpacity = Mathf.clamp(value, 0f, 1f);
+                opacityValue.setText(Mathf.round(RevealRenderer.unvisitedOpacity * 100f) + "%");
+                Core.settings.put(OPACITY_SETTING, RevealRenderer.unvisitedOpacity);
+            });
+
+            opacityPanel.add(Core.bundle.get("showmapgame.opacity", "Unopened sectors"))
+                .style(Styles.outlineLabel).left().growX();
+            opacityPanel.add(opacityValue).right().padLeft(6f);
+            opacityPanel.row();
+            opacityPanel.add(opacitySlider).colspan(2).growX().height(40f).padTop(4f);
+        }
+
+        opacityPanel.visible(() -> dialog.mode == PlanetDialog.Mode.look);
+
+        if(opacityPanel.parent != dialog.expandTable){
+            Table c = dialog.expandTable;
+            c.top().right();
+            c.add(opacityPanel).width(290f).padTop(8f).row();
+        }
     }
 
     private static void ensureRenderer(PlanetDialog dialog){
@@ -135,7 +183,13 @@ public class ShowMapGameMod extends Mod{
                 @Override
                 public void clicked(InputEvent event, float x, float y){
                     if(ui != null && ui.planet != null && ui.planet.selected != null){
-                        SectorMapPreview.show(ui.planet.selected);
+                        Sector sector = ui.planet.selected;
+                        if(state.isGame()){
+                            //Cannot unload an active campaign world here; keep the flat preview available.
+                            SectorMapPreview.show(sector);
+                        }else{
+                            SectorWorldPreview.show(sector);
+                        }
                     }
                 }
             });
